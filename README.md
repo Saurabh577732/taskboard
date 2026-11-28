@@ -133,3 +133,4 @@ Tests run against a separate `taskboard_test` database, which is created and wip
 ## Author
 
 Built by: Saurabh Yadav
+| PUT | `/api/projects/:projectId/tasks/reorder` | Save the order of tasks after drag and drop |

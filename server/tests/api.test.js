@@ -242,3 +242,67 @@ describe("Permissions", () => {
     expect(res.statusCode).toBe(403);
   });
 });
+describe("Reordering", () => {
+  let firstId;
+  let secondId;
+
+  test("saves a new order inside a column", async () => {
+    const a = await request(app)
+      .post(`/api/projects/${projectId}/tasks`)
+      .set(auth(token))
+      .send({ title: "A" });
+    const b = await request(app)
+      .post(`/api/projects/${projectId}/tasks`)
+      .set(auth(token))
+      .send({ title: "B" });
+    firstId = a.body._id;
+    secondId = b.body._id;
+
+    // Put B above A
+    const res = await request(app)
+      .put(`/api/projects/${projectId}/tasks/reorder`)
+      .set(auth(token))
+      .send({ columns: { todo: [secondId, firstId] } });
+
+    expect(res.statusCode).toBe(200);
+
+    const list = await request(app)
+      .get(`/api/projects/${projectId}/tasks`)
+      .set(auth(token));
+
+    expect(list.body.map((t) => t.title)).toEqual(["B", "A"]);
+  });
+
+  test("moves a task to another column", async () => {
+    const res = await request(app)
+      .put(`/api/projects/${projectId}/tasks/reorder`)
+      .set(auth(token))
+      .send({ columns: { todo: [secondId], done: [firstId] } });
+
+    expect(res.statusCode).toBe(200);
+
+    const list = await request(app)
+      .get(`/api/projects/${projectId}/tasks?status=done`)
+      .set(auth(token));
+
+    expect(list.body.length).toBe(1);
+    expect(list.body[0].title).toBe("A");
+  });
+
+  test("rejects an invalid column name", async () => {
+    const res = await request(app)
+      .put(`/api/projects/${projectId}/tasks/reorder`)
+      .set(auth(token))
+      .send({ columns: { finished: [firstId] } });
+
+    expect(res.statusCode).toBe(400);
+  });
+
+  test("blocks reordering without a token", async () => {
+    const res = await request(app)
+      .put(`/api/projects/${projectId}/tasks/reorder`)
+      .send({ columns: { todo: [] } });
+
+    expect(res.statusCode).toBe(401);
+  });
+});

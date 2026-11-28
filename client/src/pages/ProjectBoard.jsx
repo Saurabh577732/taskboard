@@ -42,7 +42,7 @@ function ProjectBoard() {
   const [priority, setPriority] = useState("medium");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState("member");
-  const [editingTask, setEditingTask] = useState(null); // NEW: the task being edited
+  const [editingTask, setEditingTask] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -81,7 +81,7 @@ function ProjectBoard() {
         title,
         priority,
       });
-      setTasks([data, ...tasks]);
+      setTasks([...tasks, data]); // CHANGED: new tasks go to the bottom
       setTitle("");
     } catch (err) {
       setError(err.response?.data?.message || "Could not add the task");
@@ -105,11 +105,10 @@ function ProjectBoard() {
     }
   };
 
-  // NEW: save the changes made in the edit pop-up
+  // Save the changes made in the edit pop-up
   const saveTask = async (taskId, changes) => {
     const { data } = await api.patch(`/tasks/${taskId}`, changes);
 
-    // Update only the edited fields (keep the assignee as it is on screen)
     setTasks((current) =>
       current.map((t) =>
         t._id === taskId
@@ -133,11 +132,11 @@ function ProjectBoard() {
       const { data } = await api.patch(`/tasks/${task._id}`, {
         status: newStatus,
       });
-      setTasks(
-        tasks.map((t) =>
-          t._id === task._id ? { ...t, status: data.status } : t
-        )
-      );
+      // CHANGED: the card goes to the bottom of its new column
+      setTasks([
+        ...tasks.filter((t) => t._id !== task._id),
+        { ...task, status: data.status },
+      ]);
     } catch (err) {
       setError(err.response?.data?.message || "Could not move the task");
     }
@@ -161,28 +160,57 @@ function ProjectBoard() {
     }
   };
 
-  // Runs when a dragged card is dropped
+  // CHANGED: runs when a dragged card is dropped (saves the exact position)
   const handleDragEnd = async (result) => {
     const { destination, source, draggableId } = result;
 
+    // Dropped outside any column
     if (!destination) return;
-    if (destination.droppableId === source.droppableId) return;
 
-    const newStatus = destination.droppableId;
-    const previousTasks = tasks;
+    // Dropped exactly where it started
+    if (
+      destination.droppableId === source.droppableId &&
+      destination.index === source.index
+    ) {
+      return;
+    }
+
+    const previousTasks = tasks; // remember the old list in case saving fails
     setError("");
 
-    setTasks(
-      tasks.map((t) =>
-        t._id === draggableId ? { ...t, status: newStatus } : t
-      )
+    // 1. The list of task ids in each column, in their current order
+    const columnIds = {};
+    COLUMNS.forEach((column) => {
+      columnIds[column.key] = tasks
+        .filter((t) => t.status === column.key)
+        .map((t) => t._id);
+    });
+
+    // 2. Take the card out of its old place and put it in the new one
+    columnIds[source.droppableId].splice(source.index, 1);
+    columnIds[destination.droppableId].splice(destination.index, 0, draggableId);
+
+    // 3. Rebuild the task list in the new order and show it right away
+    const newTasks = COLUMNS.flatMap((column) =>
+      columnIds[column.key].map((taskId) => {
+        const task = tasks.find((t) => t._id === taskId);
+        return { ...task, status: column.key };
+      })
     );
+    setTasks(newTasks);
+
+    // 4. Tell the server the new order of the two affected columns
+    const changedColumns = {
+      [source.droppableId]: columnIds[source.droppableId],
+      [destination.droppableId]: columnIds[destination.droppableId],
+    };
 
     try {
-      await api.patch(`/tasks/${draggableId}`, { status: newStatus });
+      await api.put(`/projects/${id}/tasks/reorder`, { columns: changedColumns });
     } catch (err) {
+      // 5. If saving failed, put everything back
       setTasks(previousTasks);
-      setError(err.response?.data?.message || "Could not move the task");
+      setError(err.response?.data?.message || "Could not save the new order");
     }
   };
 
@@ -328,7 +356,6 @@ function ProjectBoard() {
                             >
                               <strong>{task.title}</strong>
 
-                              {/* NEW: show the description if there is one */}
                               {task.description && (
                                 <p className="task-desc">{task.description}</p>
                               )}
@@ -338,7 +365,6 @@ function ProjectBoard() {
                                   {task.priority}
                                 </span>
 
-                                {/* NEW: show the due date, red if late */}
                                 {task.dueDate && (
                                   <span
                                     className={`due ${
@@ -387,7 +413,6 @@ function ProjectBoard() {
                                       →
                                     </button>
                                   )}
-                                  {/* NEW: the Edit button */}
                                   <button
                                     className="small"
                                     onClick={() => setEditingTask(task)}
@@ -417,7 +442,7 @@ function ProjectBoard() {
         </div>
       </DragDropContext>
 
-      {/* NEW: the edit pop-up, shown only while a task is being edited */}
+      {/* The edit pop-up, shown only while a task is being edited */}
       {editingTask && (
         <EditTaskModal
           task={editingTask}

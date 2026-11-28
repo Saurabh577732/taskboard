@@ -18,6 +18,11 @@ const taskSchema = new mongoose.Schema(
       enum: ["todo", "in-progress", "done"],
       default: "todo",
     },
+    // NEW: the position inside the column (smaller = higher up)
+    order: {
+      type: Number,
+      default: 0,
+    },
     priority: {
       type: String,
       enum: ["low", "medium", "high"],
