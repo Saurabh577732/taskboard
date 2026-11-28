@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import EditTaskModal from "../components/EditTaskModal";
 
 // The three columns of the board
 const COLUMNS = [
@@ -13,6 +14,22 @@ const COLUMNS = [
 
 // A task's assignee can be an object (from the list) or just an id (after an update)
 const getAssigneeId = (assignee) => assignee?._id || assignee || "";
+
+// Show a due date like "5 Dec 2026"
+const formatDate = (iso) =>
+  new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+// Is a task late? (due date is before today and the task is not done)
+const isOverdue = (task) => {
+  if (!task.dueDate || task.status === "done") return false;
+  const today = new Date().toISOString().slice(0, 10);
+  return task.dueDate.slice(0, 10) < today;
+};
 
 function ProjectBoard() {
   const { id } = useParams(); // the project id taken from the web address
@@ -25,6 +42,7 @@ function ProjectBoard() {
   const [priority, setPriority] = useState("medium");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState("member");
+  const [editingTask, setEditingTask] = useState(null); // NEW: the task being edited
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -80,11 +98,31 @@ function ProjectBoard() {
         email: memberEmail,
         role: memberRole,
       });
-      setProject(data); // the reply holds the updated member list
+      setProject(data);
       setMemberEmail("");
     } catch (err) {
       setError(err.response?.data?.message || "Could not add the member");
     }
+  };
+
+  // NEW: save the changes made in the edit pop-up
+  const saveTask = async (taskId, changes) => {
+    const { data } = await api.patch(`/tasks/${taskId}`, changes);
+
+    // Update only the edited fields (keep the assignee as it is on screen)
+    setTasks((current) =>
+      current.map((t) =>
+        t._id === taskId
+          ? {
+              ...t,
+              title: data.title,
+              description: data.description,
+              priority: data.priority,
+              dueDate: data.dueDate,
+            }
+          : t
+      )
+    );
   };
 
   // Move a task to another column (used by the arrow buttons)
@@ -289,11 +327,30 @@ function ProjectBoard() {
                               {...provided.dragHandleProps}
                             >
                               <strong>{task.title}</strong>
-                              <span className={`badge ${task.priority}`}>
-                                {task.priority}
-                              </span>
 
-                              {/* Who is this task assigned to? */}
+                              {/* NEW: show the description if there is one */}
+                              {task.description && (
+                                <p className="task-desc">{task.description}</p>
+                              )}
+
+                              <div className="task-meta">
+                                <span className={`badge ${task.priority}`}>
+                                  {task.priority}
+                                </span>
+
+                                {/* NEW: show the due date, red if late */}
+                                {task.dueDate && (
+                                  <span
+                                    className={`due ${
+                                      isOverdue(task) ? "overdue" : ""
+                                    }`}
+                                  >
+                                    {isOverdue(task) ? "Overdue: " : "Due: "}
+                                    {formatDate(task.dueDate)}
+                                  </span>
+                                )}
+                              </div>
+
                               <select
                                 className="assignee-select"
                                 value={getAssigneeId(task.assignee)}
@@ -330,6 +387,13 @@ function ProjectBoard() {
                                       →
                                     </button>
                                   )}
+                                  {/* NEW: the Edit button */}
+                                  <button
+                                    className="small"
+                                    onClick={() => setEditingTask(task)}
+                                  >
+                                    Edit
+                                  </button>
                                   <button
                                     className="small danger"
                                     onClick={() => deleteTask(task._id)}
@@ -352,6 +416,15 @@ function ProjectBoard() {
           })}
         </div>
       </DragDropContext>
+
+      {/* NEW: the edit pop-up, shown only while a task is being edited */}
+      {editingTask && (
+        <EditTaskModal
+          task={editingTask}
+          onSave={saveTask}
+          onClose={() => setEditingTask(null)}
+        />
+      )}
     </div>
   );
 }
