@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Project = require("../models/Project");
 const User = require("../models/User");
+const { emitToProject } = require("../utils/realtime");
 
 // Create a new project
 const createProject = async (req, res) => {
@@ -122,6 +123,7 @@ const addMember = async (req, res) => {
 
     project.members.push({ user: newUser._id, role: roleToSet });
     await project.save();
+    emitToProject(req, id, "members");
     await project.populate("members.user", "name email");
 
     res.status(201).json(project);

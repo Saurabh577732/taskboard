@@ -19,6 +19,17 @@ The API runs on a free plan and sleeps when idle, so the first request can take 
 - Create, assign, prioritize, move, and delete tasks
 - Protected routes and role-based permissions on the API
 - Automated API tests with Jest and Supertest
+## Features
+
+- Register and log in with JWT authentication and bcrypt-hashed passwords
+- Projects with roles: admin, member, and viewer
+- Add members to a project by email
+- Kanban board with To Do, In Progress, and Done columns
+- Drag-and-drop with the exact card order saved in the database
+- Task details: description, priority, due date (overdue tasks turn red), and assignee
+- Real-time updates with Socket.io (changes appear instantly for everyone on the project)
+- Protected routes and role-based permissions enforced on the API
+- Automated API tests with Jest and Supertest
 
 ## Tech stack
 
@@ -133,4 +144,3 @@ Tests run against a separate `taskboard_test` database, which is created and wip
 ## Author
 
 Built by: Saurabh Yadav
-| PUT | `/api/projects/:projectId/tasks/reorder` | Save the order of tasks after drag and drop |

@@ -295,3 +295,21 @@ button.secondary {
   background: #e5e7eb;
   color: #222;
 }
+.live-badge {
+  font-size: 0.75rem;
+  font-weight: normal;
+  padding: 0.15rem 0.6rem;
+  border-radius: 10px;
+  margin-left: 0.75rem;
+  vertical-align: middle;
+}
+
+.live-badge.on {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.live-badge.off {
+  background: #f3f4f6;
+  color: #6b7280;
+}

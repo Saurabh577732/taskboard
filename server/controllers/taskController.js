@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Task = require("../models/Task");
 const Project = require("../models/Project");
+const { emitToProject } = require("../utils/realtime");
 
 // Helper: find a user's role in a project
 // Returns "admin", "member", "viewer", or null if not a member
@@ -71,6 +72,7 @@ const createTask = async (req, res) => {
       createdBy: req.user._id,
     });
 
+    emitToProject(req, projectId, "tasks");
     res.status(201).json(task);
   } catch (error) {
     if (error.name === "ValidationError") {
@@ -164,6 +166,7 @@ const updateTask = async (req, res) => {
     }
 
     await task.save();
+    emitToProject(req, task.project, "tasks");
     res.json(task);
   } catch (error) {
     if (error.name === "ValidationError") {
@@ -238,7 +241,7 @@ const reorderTasks = async (req, res) => {
     if (operations.length > 0) {
       await Task.bulkWrite(operations);
     }
-
+    emitToProject(req, projectId, "tasks");
     res.json({ message: "Order saved" });
   } catch (error) {
     console.error(error);
@@ -269,6 +272,7 @@ const deleteTask = async (req, res) => {
     }
 
     await task.deleteOne();
+    emitToProject(req, task.project, "tasks");
     res.json({ message: "Task deleted" });
   } catch (error) {
     console.error(error);

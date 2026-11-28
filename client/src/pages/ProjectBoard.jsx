@@ -4,6 +4,7 @@ import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import EditTaskModal from "../components/EditTaskModal";
+import useBoardSocket from "../hooks/useBoardSocket"; // NEW
 
 // The three columns of the board
 const COLUMNS = [
@@ -46,6 +47,14 @@ function ProjectBoard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // NEW: listen for live changes made by other people
+  const live = useBoardSocket({
+    projectId: id,
+    userId: user._id,
+    setTasks,
+    setProject,
+  });
+
   // Runs when the page opens: load the project and its tasks together
   useEffect(() => {
     const loadBoard = async () => {
@@ -81,7 +90,7 @@ function ProjectBoard() {
         title,
         priority,
       });
-      setTasks([...tasks, data]); // CHANGED: new tasks go to the bottom
+      setTasks([...tasks, data]); // new tasks go to the bottom
       setTitle("");
     } catch (err) {
       setError(err.response?.data?.message || "Could not add the task");
@@ -132,7 +141,7 @@ function ProjectBoard() {
       const { data } = await api.patch(`/tasks/${task._id}`, {
         status: newStatus,
       });
-      // CHANGED: the card goes to the bottom of its new column
+      // The card goes to the bottom of its new column
       setTasks([
         ...tasks.filter((t) => t._id !== task._id),
         { ...task, status: data.status },
@@ -160,14 +169,12 @@ function ProjectBoard() {
     }
   };
 
-  // CHANGED: runs when a dragged card is dropped (saves the exact position)
+  // Runs when a dragged card is dropped (saves the exact position)
   const handleDragEnd = async (result) => {
     const { destination, source, draggableId } = result;
 
-    // Dropped outside any column
     if (!destination) return;
 
-    // Dropped exactly where it started
     if (
       destination.droppableId === source.droppableId &&
       destination.index === source.index
@@ -175,10 +182,10 @@ function ProjectBoard() {
       return;
     }
 
-    const previousTasks = tasks; // remember the old list in case saving fails
+    const previousTasks = tasks;
     setError("");
 
-    // 1. The list of task ids in each column, in their current order
+    // The list of task ids in each column, in their current order
     const columnIds = {};
     COLUMNS.forEach((column) => {
       columnIds[column.key] = tasks
@@ -186,11 +193,11 @@ function ProjectBoard() {
         .map((t) => t._id);
     });
 
-    // 2. Take the card out of its old place and put it in the new one
+    // Take the card out of its old place and put it in the new one
     columnIds[source.droppableId].splice(source.index, 1);
     columnIds[destination.droppableId].splice(destination.index, 0, draggableId);
 
-    // 3. Rebuild the task list in the new order and show it right away
+    // Rebuild the task list in the new order and show it right away
     const newTasks = COLUMNS.flatMap((column) =>
       columnIds[column.key].map((taskId) => {
         const task = tasks.find((t) => t._id === taskId);
@@ -199,7 +206,7 @@ function ProjectBoard() {
     );
     setTasks(newTasks);
 
-    // 4. Tell the server the new order of the two affected columns
+    // Tell the server the new order of the two affected columns
     const changedColumns = {
       [source.droppableId]: columnIds[source.droppableId],
       [destination.droppableId]: columnIds[destination.droppableId],
@@ -208,7 +215,6 @@ function ProjectBoard() {
     try {
       await api.put(`/projects/${id}/tasks/reorder`, { columns: changedColumns });
     } catch (err) {
-      // 5. If saving failed, put everything back
       setTasks(previousTasks);
       setError(err.response?.data?.message || "Could not save the new order");
     }
@@ -253,7 +259,13 @@ function ProjectBoard() {
     <div className="page wide">
       <Link className="back-link" to="/dashboard">← Back to projects</Link>
 
-      <h1>{project.title}</h1>
+      <h1>
+        {project.title}
+        {/* NEW: shows whether the live connection is working */}
+        <span className={`live-badge ${live ? "on" : "off"}`}>
+          {live ? "● Live" : "○ Offline"}
+        </span>
+      </h1>
       {project.description && <p>{project.description}</p>}
 
       {error && <p className="error">{error}</p>}
